@@ -8,8 +8,6 @@ trunk top center (0, 0). Provides utilities to load and manipulate tree shapes.
 from decimal import Decimal
 from typing import List, Tuple
 
-import numpy as np
-
 
 # Scaling factor for high-precision Decimal arithmetic (matches official metric)
 SCALE_FACTOR = Decimal('1e15')
