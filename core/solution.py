@@ -7,9 +7,14 @@ provides I/O operations, and computes metrics.
 
 from decimal import Decimal
 from typing import Dict, List, Tuple
-import pandas as pd
 
 from core.polygon_geometry import TreePolygon, compute_bounding_square, polygons_intersect
+
+# pandas is only needed for CSV I/O; keep core logic usable without it
+try:
+    import pandas as pd  # type: ignore
+except ModuleNotFoundError:  # pragma: no cover
+    pd = None  # type: ignore
 
 
 class PackingSolution:
@@ -96,77 +101,64 @@ class PackingSolution:
             total += (side ** 2) / n_decimal
         return total
 
-    def to_dataframe(self) -> pd.DataFrame:
-        """
-        Convert to submission DataFrame.
-        
-        Returns:
-            DataFrame with columns: id, x, y, deg
-        """
+    def to_dataframe(self):
+        """Convert to a pandas DataFrame (requires pandas)."""
+        if pd is None:
+            raise ModuleNotFoundError("pandas is required for to_dataframe()")
+
         rows = []
-        
         for n in sorted(self.trees.keys()):
             trees = self.trees[n]
             for i, tree in enumerate(trees):
                 tree_id = f"{n:03d}_{i}"
-                rows.append({
-                    'id': tree_id,
-                    'x': float(tree.x),
-                    'y': float(tree.y),
-                    'deg': float(tree.angle),
-                })
-        
+                rows.append(
+                    {
+                        "id": tree_id,
+                        "x": float(tree.x),
+                        "y": float(tree.y),
+                        "deg": float(tree.angle),
+                    }
+                )
+
         df = pd.DataFrame(rows)
-        
-        # Add 's' prefix to numeric columns
-        for col in ['x', 'y', 'deg']:
-            df[col] = 's' + df[col].astype(str)
-        
+        for col in ["x", "y", "deg"]:
+            df[col] = "s" + df[col].astype(str)
         return df
 
     def save_csv(self, filepath: str) -> None:
-        """
-        Save the solution to CSV in competition format.
-        
-        Args:
-            filepath: Path to save CSV
-        """
-        df = self.to_dataframe()
-        df.to_csv(filepath, index=False)
+        """Save the solution to CSV (requires pandas)."""
+        if pd is None:
+            raise ModuleNotFoundError("pandas is required for save_csv()")
+        self.to_dataframe().to_csv(filepath, index=False)
 
     @staticmethod
-    def from_dataframe(df: pd.DataFrame) -> 'PackingSolution':
-        """
-        Load a solution from submission DataFrame.
-        
-        Args:
-            df: DataFrame with columns id, x, y, deg
-            
-        Returns:
-            PackingSolution object
-        """
+    def from_dataframe(df) -> "PackingSolution":
+        """Load a solution from a pandas DataFrame (requires pandas)."""
+        if pd is None:
+            raise ModuleNotFoundError("pandas is required for from_dataframe()")
+
         solution = PackingSolution()
-        
+
         # Remove 's' prefix
-        for col in ['x', 'y', 'deg']:
-            if col in df.columns:
-                df = df.copy()
-                df[col] = df[col].astype(str).str[1:].astype(float)
-        
-        # Group by n
-        df['n'] = df['id'].str.split('_').str[0].astype(int)
-        
-        for n, group in df.groupby('n'):
-            trees = []
+        df2 = df.copy()
+        for col in ["x", "y", "deg"]:
+            if col in df2.columns:
+                df2[col] = df2[col].astype(str).str[1:].astype(float)
+
+        df2["n"] = df2["id"].str.split("_").str[0].astype(int)
+
+        for n, group in df2.groupby("n"):
+            trees: List[TreePolygon] = []
             for _, row in group.iterrows():
-                tree = TreePolygon(
-                    x=Decimal(str(row['x'])),
-                    y=Decimal(str(row['y'])),
-                    angle=Decimal(str(row['deg'])),
+                trees.append(
+                    TreePolygon(
+                        x=Decimal(str(row["x"])),
+                        y=Decimal(str(row["y"])),
+                        angle=Decimal(str(row["deg"])),
+                    )
                 )
-                trees.append(tree)
-            solution.add_configuration(n, trees)
-        
+            solution.add_configuration(int(n), trees)
+
         return solution
 
     def __repr__(self) -> str:
